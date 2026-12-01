@@ -1,32 +1,38 @@
+import sys
 import os
 import time
 import requests
 import urllib3
 
-# Отключаем предупреждения
+# Принудительный вывод в логи, чтобы Bothost сразу их показывал
+print("=== 1. СКРИПТ ЗАПУЩЕН ===", flush=True)
+
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # --- НАСТРОЙКИ ---
-# Пробуем взять токен из любой переменной, которую создал Bothost
+# Берем токен из любой переменной, которую может создать Bothost
 BOT_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("MAX_BOT_TOKEN") or os.environ.get("MAX_TOKEN")
+
+if not BOT_TOKEN:
+    print("=== ОШИБКА: ТОКЕН НЕ НАЙДЕН В ПЕРЕМЕННЫХ ОКРУЖЕНИЯ ===", flush=True)
+    sys.exit(1)
+else:
+    print(f"=== 2. ТОКЕН НАЙДЕН (начинается на {BOT_TOKEN[:5]}...) ===", flush=True)
+
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
 
-if not BOT_TOKEN:
-    print("ОШИБКА: Токен не найден в переменных окружения!")
-else:
-    print("=== БОТ ЗАПУЩЕН ===")
-    print(f"Токен найден (начинается на {BOT_TOKEN[:5]}...)")
-
 def main():
     marker = None
+    print("=== 3. БОТ НАЧАЛ ОЖИДАНИЕ СООБЩЕНИЙ ===", flush=True)
+    
     while True:
         try:
             params = {"limit": 100, "timeout": 30}
             if marker:
                 params["marker"] = marker
             
-            # Делаем запрос к API
+            # Запрос к API MAX
             response = requests.get(
                 f"{API_URL}/updates", 
                 headers={"Authorization": BOT_TOKEN}, 
@@ -36,7 +42,7 @@ def main():
             )
             
             if response.status_code != 200:
-                print(f"Ошибка API: {response.status_code}")
+                print(f"ОШИБКА API: Статус {response.status_code} - {response.text}", flush=True)
                 time.sleep(5)
                 continue
 
@@ -45,7 +51,7 @@ def main():
             marker = data.get("marker")
             
             if updates:
-                print(f"Получено обновлений: {len(updates)}")
+                print(f"ПОЛУЧЕНО СООБЩЕНИЙ: {len(updates)}", flush=True)
             
             for update in updates:
                 if update.get("update_type") != "message_created":
@@ -66,14 +72,16 @@ def main():
                                 phone = line.split(":")[-1].strip()
                                 break
                         if phone:
-                            print(f"Получен контакт: {phone}")
+                            print(f"ПОЛУЧЕН КОНТАКТ: {phone}", flush=True)
+                            # Отправляем вам
                             requests.post(f"{API_URL}/messages", params={"user_id": YOUR_USER_ID}, headers={"Authorization": BOT_TOKEN}, json={"text": f"🔔 Новая заявка! Телефон: +{phone}"}, verify=False)
+                            # Отвечаем клиенту
                             requests.post(f"{API_URL}/messages", params={"user_id": chat_id}, headers={"Authorization": BOT_TOKEN}, json={"text": "Спасибо! Я свяжусь с вами."}, verify=False)
                         continue
                 
                 # Проверка на приветствие
                 if any(word in text for word in ["/start", "привет", "здравствуйте"]):
-                    print(f"Получено приветствие от {chat_id}")
+                    print(f"ПОЛУЧЕНО ПРИВЕТСТВИЕ от {chat_id}", flush=True)
                     keyboard = [{
                         "type": "inline_keyboard",
                         "payload": {
@@ -94,9 +102,10 @@ def main():
             time.sleep(1)
             
         except requests.exceptions.Timeout:
+            # Таймаут — это нормально, если нет новых сообщений
             continue
         except Exception as e:
-            print(f"Ошибка: {e}")
+            print(f"КРИТИЧЕСКАЯ ОШИБКА В ЦИКЛЕ: {e}", flush=True)
             time.sleep(5)
 
 if __name__ == "__main__":
