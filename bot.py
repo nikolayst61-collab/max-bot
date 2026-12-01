@@ -4,27 +4,41 @@ import time
 import requests
 import urllib3
 
-# Принудительный вывод в логи, чтобы Bothost сразу их показывал
-print("=== 1. СКРИПТ ЗАПУЩЕН ===", flush=True)
-
+# Отключаем предупреждения о сертификатах
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # --- НАСТРОЙКИ ---
-# Берем токен из любой переменной, которую может создать Bothost
+# Берем токен из переменных Bothost
 BOT_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("MAX_BOT_TOKEN") or os.environ.get("MAX_TOKEN")
-
-if not BOT_TOKEN:
-    print("=== ОШИБКА: ТОКЕН НЕ НАЙДЕН В ПЕРЕМЕННЫХ ОКРУЖЕНИЯ ===", flush=True)
-    sys.exit(1)
-else:
-    print(f"=== 2. ТОКЕН НАЙДЕН (начинается на {BOT_TOKEN[:5]}...) ===", flush=True)
 
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
 
+if not BOT_TOKEN:
+    print("=== ОШИБКА: ТОКЕН НЕ НАЙДЕН В ПЕРЕМЕННЫХ ===", flush=True)
+    sys.exit(1)
+else:
+    print(f"=== 1. ТОКЕН НАЙДЕН (начинается на {BOT_TOKEN[:5]}...) ===", flush=True)
+    
+    # --- ОТПРАВЛЯЕМ ТЕСТОВОЕ СООБЩЕНИЕ ПРИ ЗАПУСКЕ ---
+    print("=== 2. ОТПРАВКА ТЕСТОВОГО СООБЩЕНИЯ... ===", flush=True)
+    try:
+        test_response = requests.post(
+            f"{API_URL}/messages", 
+            params={"user_id": YOUR_USER_ID}, 
+            headers={"Authorization": BOT_TOKEN}, 
+            json={"text": "🚀 Бот успешно запущен на Bothost!"}, 
+            verify=False,
+            timeout=15
+        )
+        print(f"=== 3. ОТВЕТ ОТ MAX: {test_response.status_code} ===", flush=True)
+    except Exception as e:
+        print(f"=== ОШИБКА ОТПРАВКИ: {e} ===", flush=True)
+
+
 def main():
     marker = None
-    print("=== 3. БОТ НАЧАЛ ОЖИДАНИЕ СООБЩЕНИЙ ===", flush=True)
+    print("=== 4. БОТ НАЧАЛ ОЖИДАНИЕ СООБЩЕНИЙ ===", flush=True)
     
     while True:
         try:
@@ -102,7 +116,6 @@ def main():
             time.sleep(1)
             
         except requests.exceptions.Timeout:
-            # Таймаут — это нормально, если нет новых сообщений
             continue
         except Exception as e:
             print(f"КРИТИЧЕСКАЯ ОШИБКА В ЦИКЛЕ: {e}", flush=True)
