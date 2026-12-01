@@ -6,6 +6,9 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN") # Токен берется из сек�
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
 
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
 def send_message(user_id, text, attachments=None):
     payload = {"text": text}
     if attachments:
@@ -21,6 +24,7 @@ def main():
     response = requests.get(
         f"{API_URL}/updates",
         headers={"Authorization": BOT_TOKEN},
+        verify=False,  <-- ДОБАВИТЬ ЭТО
         params={"limit": 100, "timeout": 0}
     )
     
