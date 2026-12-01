@@ -4,10 +4,8 @@ import time
 import requests
 import urllib3
 
-# Отключаем предупреждения о сертификатах
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# --- НАСТРОЙКИ ---
 BOT_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("MAX_BOT_TOKEN") or os.environ.get("MAX_TOKEN")
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
@@ -31,9 +29,9 @@ def send_message(user_id, text, attachments=None):
             verify=False, 
             timeout=15
         )
-        print(f"=== ОТПРАВКА СООБЩЕНИЯ {user_id}: СТАТУС {r.status_code} ===", flush=True)
+        print(f"=== ОТПРАВКА {user_id}: СТАТУС {r.status_code} ===", flush=True)
         if r.status_code != 200:
-            print(f"=== ТЕКСТ ОШИБКИ: {r.text} ===", flush=True)
+            print(f"=== ОШИБКА MAX: {r.text} ===", flush=True)
     except Exception as e:
         print(f"=== ОШИБКА ОТПРАВКИ: {e} ===", flush=True)
 
@@ -92,14 +90,13 @@ def main():
                 if any(word in text for word in ["/start", "привет", "здравствуйте"]):
                     print(f"ПОЛУЧЕНО ПРИВЕТСТВИЕ ОТ {chat_id}. Отправляем кнопку...", flush=True)
                     
-                    # ВАЖНО: В MAX кнопка request_contact должна быть в формате payload
+                    # ПРАВИЛЬНАЯ СТРУКТУРА ДЛЯ MAX (согласно документации)
                     keyboard = [{
                         "type": "inline_keyboard",
                         "payload": {
-                            "buttons": [[{
-                                "type": "request_contact",
-                                "text": "📱 Поделиться контактом"
-                            }]]
+                            "buttons": [
+                                [{"type": "request_contact", "text": "📱 Поделиться контактом"}]
+                            ]
                         }
                     }]
                     
