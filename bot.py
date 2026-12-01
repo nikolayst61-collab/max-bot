@@ -1,57 +1,103 @@
 import os
-import logging
-from maxbot import Bot, Dispatcher, types
+import time
+import requests
+import urllib3
 
-# Включаем логи, чтобы видеть ошибки
-logging.basicConfig(level=logging.INFO)
+# Отключаем предупреждения
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# Получаем токен
-TOKEN = os.environ.get("BOT_TOKEN")
+# --- НАСТРОЙКИ ---
+# Пробуем взять токен из любой переменной, которую создал Bothost
+BOT_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("MAX_BOT_TOKEN") or os.environ.get("MAX_TOKEN")
 YOUR_USER_ID = 148893767
+API_URL = "https://platform-api2.max.ru"
 
-# Создаем бота
-bot = Bot(token=TOKEN)
-dp = Dispatcher()
+if not BOT_TOKEN:
+    print("ОШИБКА: Токен не найден в переменных окружения!")
+else:
+    print("=== БОТ ЗАПУЩЕН ===")
+    print(f"Токен найден (начинается на {BOT_TOKEN[:5]}...)")
 
-@dp.message_created()
-async def handle_message(event: types.MessageCreated):
-    text = event.message.body.text.lower() if event.message.body.text else ""
-    chat_id = event.message.recipient.chat_id
-    
-    # Проверяем, прислал ли клиент контакт
-    if event.message.body.attachments:
-        for att in event.message.body.attachments:
-            if att.type == "contact":
-                vcf = att.payload.vcf_info
-                phone = ""
-                for line in vcf.split("\n"):
-                    if "TEL" in line:
-                        phone = line.split(":")[-1].strip()
-                        break
-                if phone:
-                    # Отправляем вам
-                    await bot.send_message(user_id=YOUR_USER_ID, text=f"🔔 Новая заявка! Телефон: +{phone}")
-                    # Подтверждаем клиенту
-                    await event.message.answer("Спасибо! Я получил ваш номер и свяжусь с вами.")
-                return
+def main():
+    marker = None
+    while True:
+        try:
+            params = {"limit": 100, "timeout": 30}
+            if marker:
+                params["marker"] = marker
+            
+            # Делаем запрос к API
+            response = requests.get(
+                f"{API_URL}/updates", 
+                headers={"Authorization": BOT_TOKEN}, 
+                params=params, 
+                verify=False, 
+                timeout=40
+            )
+            
+            if response.status_code != 200:
+                print(f"Ошибка API: {response.status_code}")
+                time.sleep(5)
+                continue
 
-    # Если клиент просто пишет (привет, старт)
-    if any(word in text for word in ["/start", "привет", "здравствуйте"]):
-        keyboard = [{
-            "type": "inline_keyboard",
-            "payload": {
-                "buttons": [[{
-                    "type": "request_contact",
-                    "text": "📱 Поделиться контактом"
-                }]]
-            }
-        }]
-        await event.message.answer(
-            "Здравствуйте! Мне нужна столешница.\n\nПожалуйста, нажмите кнопку ниже, чтобы поделиться номером телефона.",
-            attachments=keyboard
-        )
+            data = response.json()
+            updates = data.get("updates", [])
+            marker = data.get("marker")
+            
+            if updates:
+                print(f"Получено обновлений: {len(updates)}")
+            
+            for update in updates:
+                if update.get("update_type") != "message_created":
+                    continue
+                
+                message = update.get("message", {})
+                chat_id = message.get("recipient", {}).get("chat_id")
+                text = message.get("body", {}).get("text", "").lower() if message.get("body", {}).get("text") else ""
+                
+                # Проверка на контакт
+                attachments = message.get("body", {}).get("attachments", [])
+                for att in attachments:
+                    if att.get("type") == "contact":
+                        vcf = att.get("payload", {}).get("vcf_info", "")
+                        phone = ""
+                        for line in vcf.split("\n"):
+                            if "TEL" in line:
+                                phone = line.split(":")[-1].strip()
+                                break
+                        if phone:
+                            print(f"Получен контакт: {phone}")
+                            requests.post(f"{API_URL}/messages", params={"user_id": YOUR_USER_ID}, headers={"Authorization": BOT_TOKEN}, json={"text": f"🔔 Новая заявка! Телефон: +{phone}"}, verify=False)
+                            requests.post(f"{API_URL}/messages", params={"user_id": chat_id}, headers={"Authorization": BOT_TOKEN}, json={"text": "Спасибо! Я свяжусь с вами."}, verify=False)
+                        continue
+                
+                # Проверка на приветствие
+                if any(word in text for word in ["/start", "привет", "здравствуйте"]):
+                    print(f"Получено приветствие от {chat_id}")
+                    keyboard = [{
+                        "type": "inline_keyboard",
+                        "payload": {
+                            "buttons": [[{
+                                "type": "request_contact",
+                                "text": "📱 Поделиться контактом"
+                            }]]
+                        }
+                    }]
+                    requests.post(
+                        f"{API_URL}/messages", 
+                        params={"user_id": chat_id}, 
+                        headers={"Authorization": BOT_TOKEN}, 
+                        json={"text": "Здравствуйте! Мне нужна столешница. Пожалуйста, поделитесь номером.", "attachments": keyboard}, 
+                        verify=False
+                    )
+            
+            time.sleep(1)
+            
+        except requests.exceptions.Timeout:
+            continue
+        except Exception as e:
+            print(f"Ошибка: {e}")
+            time.sleep(5)
 
 if __name__ == "__main__":
-    print("=== БОТ ЗАПУЩЕН (через библиотеку maxbot) ===")
-    # Запускаем бесконечный цикл получения сообщений (Long Polling)
-    dp.run_polling(bot)
+    main()
