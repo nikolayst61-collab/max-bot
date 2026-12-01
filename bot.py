@@ -8,37 +8,38 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # --- НАСТРОЙКИ ---
-# Берем токен из переменных Bothost
 BOT_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("MAX_BOT_TOKEN") or os.environ.get("MAX_TOKEN")
-
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
 
 if not BOT_TOKEN:
-    print("=== ОШИБКА: ТОКЕН НЕ НАЙДЕН В ПЕРЕМЕННЫХ ===", flush=True)
+    print("=== ОШИБКА: ТОКЕН НЕ НАЙДЕН ===", flush=True)
     sys.exit(1)
 else:
     print(f"=== 1. ТОКЕН НАЙДЕН (начинается на {BOT_TOKEN[:5]}...) ===", flush=True)
-    
-    # --- ОТПРАВЛЯЕМ ТЕСТОВОЕ СООБЩЕНИЕ ПРИ ЗАПУСКЕ ---
-    print("=== 2. ОТПРАВКА ТЕСТОВОГО СООБЩЕНИЯ... ===", flush=True)
+
+def send_message(user_id, text, attachments=None):
+    payload = {"text": text}
+    if attachments:
+        payload["attachments"] = attachments
     try:
-        test_response = requests.post(
+        r = requests.post(
             f"{API_URL}/messages", 
-            params={"user_id": YOUR_USER_ID}, 
+            params={"user_id": user_id}, 
             headers={"Authorization": BOT_TOKEN}, 
-            json={"text": "🚀 Бот успешно запущен на Bothost!"}, 
-            verify=False,
+            json=payload, 
+            verify=False, 
             timeout=15
         )
-        print(f"=== 3. ОТВЕТ ОТ MAX: {test_response.status_code} ===", flush=True)
+        print(f"=== ОТПРАВКА СООБЩЕНИЯ {user_id}: СТАТУС {r.status_code} ===", flush=True)
+        if r.status_code != 200:
+            print(f"=== ТЕКСТ ОШИБКИ: {r.text} ===", flush=True)
     except Exception as e:
         print(f"=== ОШИБКА ОТПРАВКИ: {e} ===", flush=True)
 
-
 def main():
     marker = None
-    print("=== 4. БОТ НАЧАЛ ОЖИДАНИЕ СООБЩЕНИЙ ===", flush=True)
+    print("=== 2. БОТ НАЧАЛ ОЖИДАНИЕ СООБЩЕНИЙ ===", flush=True)
     
     while True:
         try:
@@ -46,7 +47,6 @@ def main():
             if marker:
                 params["marker"] = marker
             
-            # Запрос к API MAX
             response = requests.get(
                 f"{API_URL}/updates", 
                 headers={"Authorization": BOT_TOKEN}, 
@@ -56,16 +56,13 @@ def main():
             )
             
             if response.status_code != 200:
-                print(f"ОШИБКА API: Статус {response.status_code} - {response.text}", flush=True)
+                print(f"ОШИБКА API: {response.status_code}", flush=True)
                 time.sleep(5)
                 continue
 
             data = response.json()
             updates = data.get("updates", [])
             marker = data.get("marker")
-            
-            if updates:
-                print(f"ПОЛУЧЕНО СООБЩЕНИЙ: {len(updates)}", flush=True)
             
             for update in updates:
                 if update.get("update_type") != "message_created":
@@ -75,7 +72,7 @@ def main():
                 chat_id = message.get("recipient", {}).get("chat_id")
                 text = message.get("body", {}).get("text", "").lower() if message.get("body", {}).get("text") else ""
                 
-                # Проверка на контакт
+                # 1. Проверка на контакт
                 attachments = message.get("body", {}).get("attachments", [])
                 for att in attachments:
                     if att.get("type") == "contact":
@@ -87,15 +84,15 @@ def main():
                                 break
                         if phone:
                             print(f"ПОЛУЧЕН КОНТАКТ: {phone}", flush=True)
-                            # Отправляем вам
-                            requests.post(f"{API_URL}/messages", params={"user_id": YOUR_USER_ID}, headers={"Authorization": BOT_TOKEN}, json={"text": f"🔔 Новая заявка! Телефон: +{phone}"}, verify=False)
-                            # Отвечаем клиенту
-                            requests.post(f"{API_URL}/messages", params={"user_id": chat_id}, headers={"Authorization": BOT_TOKEN}, json={"text": "Спасибо! Я свяжусь с вами."}, verify=False)
+                            send_message(YOUR_USER_ID, f"🔔 Новая заявка! Телефон: +{phone}")
+                            send_message(chat_id, "Спасибо! Я свяжусь с вами.")
                         continue
                 
-                # Проверка на приветствие
+                # 2. Проверка на приветствие
                 if any(word in text for word in ["/start", "привет", "здравствуйте"]):
-                    print(f"ПОЛУЧЕНО ПРИВЕТСТВИЕ от {chat_id}", flush=True)
+                    print(f"ПОЛУЧЕНО ПРИВЕТСТВИЕ ОТ {chat_id}. Отправляем кнопку...", flush=True)
+                    
+                    # ВАЖНО: В MAX кнопка request_contact должна быть в формате payload
                     keyboard = [{
                         "type": "inline_keyboard",
                         "payload": {
@@ -105,12 +102,11 @@ def main():
                             }]]
                         }
                     }]
-                    requests.post(
-                        f"{API_URL}/messages", 
-                        params={"user_id": chat_id}, 
-                        headers={"Authorization": BOT_TOKEN}, 
-                        json={"text": "Здравствуйте! Мне нужна столешница. Пожалуйста, поделитесь номером.", "attachments": keyboard}, 
-                        verify=False
+                    
+                    send_message(
+                        chat_id, 
+                        "Здравствуйте! Мне нужна столешница. Пожалуйста, поделитесь номером.", 
+                        attachments=keyboard
                     )
             
             time.sleep(1)
@@ -118,7 +114,7 @@ def main():
         except requests.exceptions.Timeout:
             continue
         except Exception as e:
-            print(f"КРИТИЧЕСКАЯ ОШИБКА В ЦИКЛЕ: {e}", flush=True)
+            print(f"КРИТИЧЕСКАЯ ОШИБКА: {e}", flush=True)
             time.sleep(5)
 
 if __name__ == "__main__":
