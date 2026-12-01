@@ -68,7 +68,6 @@ def main():
                 
                 message = update.get("message", {})
                 
-                # --- ГЛАВНОЕ ИСПРАВЛЕНИЕ: БЕРЕМ user_id ИЗ SENDER ---
                 sender = message.get("sender", {})
                 target_user_id = sender.get("user_id")
                 
@@ -78,7 +77,6 @@ def main():
                 
                 text = message.get("body", {}).get("text", "").lower() if message.get("body", {}).get("text") else ""
                 
-                # 1. Проверка на контакт
                 attachments = message.get("body", {}).get("attachments", [])
                 for att in attachments:
                     if att.get("type") == "contact":
@@ -94,7 +92,6 @@ def main():
                             send_message(target_user_id, "Спасибо! Я свяжусь с вами.")
                         continue
                 
-                # 2. Проверка на приветствие
                 if any(word in text for word in ["/start", "привет", "здравствуйте"]):
                     print(f"ПОЛУЧЕНО ПРИВЕТСТВИЕ ОТ {target_user_id}. Отправляем кнопку...", flush=True)
                     
