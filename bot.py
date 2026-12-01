@@ -1,13 +1,14 @@
 import os
 import requests
+import urllib3
+
+# Отключаем предупреждения о сертификатах
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # --- НАСТРОЙКИ ---
-BOT_TOKEN = os.environ.get("BOT_TOKEN") # Токен берется из секретов GitHub
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
 YOUR_USER_ID = 148893767
 API_URL = "https://platform-api2.max.ru"
-
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 def send_message(user_id, text, attachments=None):
     payload = {"text": text}
@@ -17,15 +18,16 @@ def send_message(user_id, text, attachments=None):
         f"{API_URL}/messages",
         params={"user_id": user_id},
         headers={"Authorization": BOT_TOKEN},
-        json=payload
+        json=payload,
+        verify=False
     )
 
 def main():
     response = requests.get(
         f"{API_URL}/updates",
         headers={"Authorization": BOT_TOKEN},
-        verify=False,  <-- ДОБАВИТЬ ЭТО
-        params={"limit": 100, "timeout": 0}
+        params={"limit": 100, "timeout": 0},
+        verify=False
     )
     
     if response.status_code != 200:
